@@ -517,7 +517,7 @@ async function askPerm(){
 
 /* ================= Vorschaubilder ================= */
 var thumbs={},thQ=[],thRun=0;
-var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);queueThumb(e.target);}});},{rootMargin:'400px 600px'}):null;
+var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);queueThumb(e.target);}});},{rootMargin:'400px 600px',scrollMargin:'400px 600px'}):null;
 function hydrate(root){
   $$('img[data-th]:not([data-q])',root).forEach(function(im){im.setAttribute('data-q','1');if(io)io.observe(im);else queueThumb(im);});
   $$('img[data-src]:not([data-q])',root).forEach(function(im){im.setAttribute('data-q','1');im.onload=function(){im.classList.add('ok');};im.onerror=function(){im.remove();};im.src=im.getAttribute('data-src');});
