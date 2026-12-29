@@ -87,6 +87,12 @@ public class FoxPlayer {
     private TextView title;
     private TextView info;
     private boolean finished;
+
+    // Geschwindigkeit / Zeitlupe (gilt, bis der Player geschlossen wird)
+    private static final float[] SPEEDS = {0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+    private float speed = 1f;
+    private Button tempo;
+    private android.app.AlertDialog tempoDlg;
     private boolean triedVlc;
 
     // Media3
@@ -111,7 +117,7 @@ public class FoxPlayer {
         public void run() {
             if (vbar != null && vmp != null && vmp.isPlaying()) {
                 vbar.setVisibility(View.GONE);
-                title.setVisibility(View.GONE);
+                top(View.GONE);
             }
         }
     };
@@ -199,6 +205,16 @@ public class FoxPlayer {
         title.setBackgroundColor(Color.argb(110, 0, 0, 0));
         root.addView(title, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
+        if (!live) {
+            title.setPadding(dp(20), dp(16), dp(150), dp(10));
+            tempo = vbtn("", v -> chooseSpeed());
+            tempo.setContentDescription("Geschwindigkeit und Zeitlupe");
+            FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44), Gravity.TOP | Gravity.END);
+            tp.setMargins(0, dp(12), dp(16), 0);
+            root.addView(tempo, tp);
+            updTempo();
+        }
+
         info = new TextView(act);
         info.setTextColor(Color.rgb(255, 190, 160));
         info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -251,6 +267,60 @@ public class FoxPlayer {
         title.setText(s2.isEmpty() ? t : t + "\n" + s2);
     }
 
+    // Titel und Tempo-Knopf gemeinsam ein-/ausblenden
+    private void top(int vis) {
+        title.setVisibility(vis);
+        if (tempo != null) {
+            tempo.setVisibility(vis);
+        }
+    }
+
+    private static String speedName(float s) {
+        String t = s == Math.round(s) ? String.valueOf(Math.round(s)) : String.valueOf(s).replace('.', ',');
+        return t + "×";
+    }
+
+    private void updTempo() {
+        if (tempo != null) {
+            tempo.setText(speed < 0.999f ? "Zeitlupe " + speedName(speed) : "Tempo " + speedName(speed));
+        }
+    }
+
+    private void applySpeed() {
+        if (live) {
+            return;
+        }
+        if (exo != null) {
+            exo.setPlaybackSpeed(speed);
+        }
+        if (vmp != null) {
+            vmp.setRate(speed);
+        }
+        updTempo();
+    }
+
+    private void chooseSpeed() {
+        String[] names = new String[SPEEDS.length];
+        int cur = -1;
+        for (int i = 0; i < SPEEDS.length; i++) {
+            float s = SPEEDS[i];
+            names[i] = speedName(s) + (s < 0.2f ? "  Super-Zeitlupe" : s < 1f ? "  Zeitlupe" : s == 1f ? "  Normal" : "  Schneller");
+            if (Math.abs(s - speed) < 0.01f) {
+                cur = i;
+            }
+        }
+        tempoDlg = new android.app.AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Geschwindigkeit")
+                .setSingleChoiceItems(names, cur, (di, w) -> {
+                    speed = SPEEDS[w];
+                    applySpeed();
+                    di.dismiss();
+                })
+                .setNegativeButton("Schließen", null)
+                .create();
+        tempoDlg.show();
+    }
+
     private void say(String s, long ms) {
         info.setText(s);
         info.setVisibility(View.VISIBLE);
@@ -263,7 +333,7 @@ public class FoxPlayer {
         releaseEngines();
         idx = i;
         info.setVisibility(View.GONE);
-        title.setVisibility(View.VISIBLE);
+        top(View.VISIBLE);
         updTitle();
         if (vlc) {
             startVlc(start);
@@ -352,6 +422,9 @@ public class FoxPlayer {
         }
         releaseEngines();
         finished = true;
+        if (tempoDlg != null && tempoDlg.isShowing()) {
+            tempoDlg.dismiss();
+        }
         main.removeCallbacksAndMessages(null);
         if (lib != null) {
             try {
@@ -411,6 +484,7 @@ public class FoxPlayer {
         }
         exo.setMediaItem(b.build(), live ? C.TIME_UNSET : start);
         exo.prepare();
+        applySpeed();
         exo.setPlayWhenReady(true);
 
         final ExoPlayer ex = exo;
@@ -468,7 +542,7 @@ public class FoxPlayer {
         pv.setKeepScreenOn(true);
         pv.setShowSubtitleButton(true);
         pv.setControllerShowTimeoutMs(3500);
-        pv.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) v -> title.setVisibility(v));
+        pv.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) v -> top(v));
         stage.addView(pv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         ex.addListener(new Player.Listener() {
@@ -495,6 +569,15 @@ public class FoxPlayer {
                 boolean badAudio = t.containsType(C.TRACK_TYPE_AUDIO) && !t.isTypeSupported(C.TRACK_TYPE_AUDIO);
                 if (badVideo || badAudio) {
                     main.post(() -> toVlc(badVideo ? "Bildformat wird nicht unterstützt – wechsle zu VLC …" : "Tonformat wird nicht unterstützt – wechsle zu VLC …"));
+                }
+            }
+
+            // Auch das Zahnrad-Menue im Player kann das Tempo aendern
+            @Override
+            public void onPlaybackParametersChanged(androidx.media3.common.PlaybackParameters p) {
+                if (ex == exo && !live) {
+                    speed = p.speed;
+                    updTempo();
                 }
             }
 
@@ -640,7 +723,7 @@ public class FoxPlayer {
             return;
         }
         vbar.setVisibility(View.VISIBLE);
-        title.setVisibility(View.VISIBLE);
+        top(View.VISIBLE);
         main.removeCallbacks(hideBar);
         main.postDelayed(hideBar, 4000);
     }
@@ -803,6 +886,9 @@ public class FoxPlayer {
                         break;
                     case MediaPlayer.Event.Playing:
                         vplay.setText("⏸");
+                        if (!live && Math.abs(mp.getRate() - speed) > 0.01f) {
+                            mp.setRate(speed);
+                        }
                         info.setVisibility(View.GONE);
                         showBar();
                         break;
@@ -855,7 +941,7 @@ public class FoxPlayer {
         if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) {
             if (vlcMode && vbar != null && vbar.getVisibility() == View.VISIBLE && vmp != null && vmp.isPlaying()) {
                 vbar.setVisibility(View.GONE);
-                title.setVisibility(View.GONE);
+                top(View.GONE);
                 return true;
             }
             return false;

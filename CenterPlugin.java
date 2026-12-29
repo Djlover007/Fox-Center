@@ -343,10 +343,19 @@ public class CenterPlugin extends Plugin {
         }
     }
 
+    // Grenzen nur als Notbremse: sehr viele Dateien, und Bilder duerfen Filme nicht verdraengen
+    private static final int MAX_FILES = 600000;
+    private static final int MAX_IMAGES = 30000;
     private int walked;
+    private int walkedImages;
+    private boolean walkCut;
 
     private void walkDir(File dir, File root, int depth, JSArray out, Set<String> seen) {
-        if (depth > 14 || walked > 25000) {
+        if (depth > 14) {
+            return;
+        }
+        if (walked > MAX_FILES) {
+            walkCut = true;
             return;
         }
         File[] list = dir.listFiles();
@@ -378,9 +387,16 @@ public class CenterPlugin extends Plugin {
             if (("video".equals(kind) && size < 1000000) || ("image".equals(kind) && size < 30000) || ("audio".equals(kind) && size < 200000)) {
                 continue;
             }
+            if ("image".equals(kind) && walkedImages >= MAX_IMAGES) {
+                walkCut = true;
+                continue;
+            }
             String path = f.getAbsolutePath();
             if (!seen.add(path)) {
                 continue;
+            }
+            if ("image".equals(kind)) {
+                walkedImages++;
             }
             JSObject o = new JSObject();
             o.put("kind", kind);
@@ -415,6 +431,8 @@ public class CenterPlugin extends Plugin {
         new Thread(() -> {
             try {
                 walked = 0;
+                walkedImages = 0;
+                walkCut = false;
                 JSArray out = new JSArray();
                 Set<String> seen = new HashSet<>();
                 List<File> roots = new ArrayList<>();
@@ -447,6 +465,7 @@ public class CenterPlugin extends Plugin {
                 JSObject res = new JSObject();
                 res.put("items", out);
                 res.put("checked", walked);
+                res.put("cut", walkCut);
                 res.put("roots", roots.size());
                 call.resolve(res);
             } catch (Exception e) {
@@ -456,6 +475,38 @@ public class CenterPlugin extends Plugin {
     }
 
     // ---------------- Netzwerk ----------------
+    private static JSObject propfind(String url, JSObject hdr, String body, int timeout, int max) throws Exception {
+        okhttp3.OkHttpClient cl = new okhttp3.OkHttpClient.Builder()
+                .connectTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .readTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .build();
+        okhttp3.Request.Builder b = new okhttp3.Request.Builder().url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android) FoxCenter/1.0");
+        Iterator<String> it = hdr.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            b.header(k, hdr.getString(k));
+        }
+        b.method("PROPFIND", okhttp3.RequestBody.create((body == null ? "" : body).getBytes("UTF-8"), null));
+        try (okhttp3.Response rs = cl.newCall(b.build()).execute()) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            if (rs.body() != null) {
+                InputStream in = rs.body().byteStream();
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) > 0 && bo.size() < max) {
+                    bo.write(buf, 0, n);
+                }
+            }
+            JSObject r = new JSObject();
+            r.put("status", rs.code());
+            r.put("url", rs.request().url().toString());
+            r.put("type", rs.header("Content-Type", ""));
+            r.put("text", bo.toString("UTF-8"));
+            return r;
+        }
+    }
+
     @PluginMethod
     public void req(final PluginCall call) {
         final String url = call.getString("url", "");
@@ -467,6 +518,11 @@ public class CenterPlugin extends Plugin {
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
+                if ("PROPFIND".equals(method)) {
+                    // HttpURLConnection kann PROPFIND ueber https nicht abschicken, OkHttp schon
+                    call.resolve(propfind(url, hdr, body, timeout, max));
+                    return;
+                }
                 URL u = new URL(url);
                 int hops = 0;
                 while (true) {
@@ -474,19 +530,7 @@ public class CenterPlugin extends Plugin {
                     c.setConnectTimeout(timeout);
                     c.setReadTimeout(timeout);
                     c.setInstanceFollowRedirects(false);
-                    if ("PROPFIND".equals(method) || "SUBSCRIBE".equals(method)) {
-                        // HttpURLConnection kennt PROPFIND nicht direkt
-                        try {
-                            java.lang.reflect.Field f = HttpURLConnection.class.getDeclaredField("method");
-                            f.setAccessible(true);
-                            f.set(c, method);
-                        } catch (Exception ex) {
-                            c.setRequestMethod("POST");
-                            c.setRequestProperty("X-HTTP-Method-Override", method);
-                        }
-                    } else {
-                        c.setRequestMethod(method);
-                    }
+                    c.setRequestMethod(method);
                     if (!hdr.has("User-Agent")) {
                         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) FoxCenter/1.0");
                     }

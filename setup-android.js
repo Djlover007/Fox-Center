@@ -121,7 +121,8 @@ if (!g.includes('media3-exoplayer')) {
     "    implementation 'androidx.media3:media3-ui:1.4.1'\n" +
     "    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'\n" +
     "    implementation 'androidx.media3:media3-exoplayer-dash:1.4.1'\n" +
-    "    implementation 'org.videolan.android:libvlc-all:3.6.0'\n");
+    "    implementation 'org.videolan.android:libvlc-all:3.6.0'\n" +
+    "    implementation 'com.squareup.okhttp3:okhttp:4.12.0'\n");
   if (g2 === g) fail('dependencies { } in build.gradle nicht gefunden');
   g = g2;
   console.log('Player eingetragen');
