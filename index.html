@@ -233,6 +233,21 @@ body:has(#mini:not([hidden])) .toast{bottom:calc(150px + env(safe-area-inset-bot
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .quick .btn{min-height:52px;font-size:15.5px;background:var(--surface);box-shadow:0 1px 0 var(--line)}
 .quick .btn svg.i{width:20px;height:20px;color:var(--accent)}
+/* Schiebeleiste unter den Reihen */
+.rowx.grab,.chips.scroll.grab{cursor:grabbing;user-select:none}.rowx.grab *{pointer-events:none}
+.rbar{display:flex;align-items:center;gap:10px;height:34px;margin-top:-4px}
+.rbar[hidden],.vbar[hidden]{display:none}
+.rbar .rt{flex:1;height:34px;position:relative;touch-action:none;cursor:pointer}
+.rbar .rt::before{content:'';position:absolute;left:0;right:0;top:14px;height:6px;border-radius:3px;background:var(--surface2)}
+.rbar .rt i{position:absolute;top:9px;height:16px;border-radius:8px;background:var(--accent);left:0;min-width:44px}
+.rbar .rt.on i{filter:brightness(1.15)}
+.rbar button{border:0;width:34px;height:34px;border-radius:50%;background:var(--surface2);color:var(--fg);display:none;place-items:center;flex:none}
+.rbar button svg.i{width:18px;height:18px}
+@media (hover:hover) and (pointer:fine){.rbar button{display:grid}.rbar button:hover{background:var(--accent);color:var(--accent-ink)}}
+/* Griff rechts zum schnellen Blaettern in langen Listen (Handy) */
+.vbar{position:fixed;right:0;width:34px;z-index:20;pointer-events:none}
+.vbar i{pointer-events:auto;touch-action:none;position:absolute;right:4px;width:26px;height:52px;border-radius:13px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 3px 12px var(--shadow);opacity:.92}
+.vbar i svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 /* Mediatheken */
 .lt.mthb{color:#fff}
 .li .lt.mthb b{font:800 12.5px/1 var(--font-display);color:#fff;letter-spacing:-.01em}
@@ -343,6 +358,7 @@ body.kb .card:focus,body.kb .tile:focus,body.kb .pic:focus{transform:scale(1.04)
   <button data-tab="pics"><span class="pill"><svg class="i"><use href="#i-img"/></svg></span>Bilder</button>
 </nav>
 
+<div class="vbar" id="vbar" hidden aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg></i></div>
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="viewer" id="viewer" hidden></div>
@@ -501,7 +517,7 @@ async function askPerm(){
 
 /* ================= Vorschaubilder ================= */
 var thumbs={},thQ=[],thRun=0;
-var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);queueThumb(e.target);}});},{rootMargin:'400px'}):null;
+var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);queueThumb(e.target);}});},{rootMargin:'400px 600px'}):null;
 function hydrate(root){
   $$('img[data-th]:not([data-q])',root).forEach(function(im){im.setAttribute('data-q','1');if(io)io.observe(im);else queueThumb(im);});
   $$('img[data-src]:not([data-q])',root).forEach(function(im){im.setAttribute('data-q','1');im.onload=function(){im.classList.add('ok');};im.onerror=function(){im.remove();};im.src=im.getAttribute('data-src');});
@@ -898,7 +914,7 @@ function mthDraw(){
   else if(mth.err)h+=empty('x','Das hat nicht geklappt',esc(mth.err),'<button class="btn pri" data-act="mre">Nochmal</button>');
   else if(!mth.items.length)h+=empty('search','Nichts gefunden','Versuch einen anderen Suchbegriff oder Sender.');
   else if(mth.off<mth.total)h+='<button class="btn wide" data-act="mmore">Mehr laden</button>';
-  el.innerHTML=h;
+  el.innerHTML=h;vBar();
 }
 function rMth(){
   if(mth.topic)return pageHead(mth.topic,'<button class="ib star'+(isFav('mth:'+mth.topic)?' on':'')+'" data-act="mfav" aria-label="Sendung merken">'+ic('star')+'</button>')+'<div class="list" id="mthlist"></div>';
@@ -1057,6 +1073,62 @@ function permNote(){
 }
 function scanLine(){return scanning?'<div class="scan"><span class="spin"></span> Mediathek wird eingelesen …</div>':'';}
 
+/* ================= Schiebeleisten ================= */
+var rowPos={},rowRO=('ResizeObserver' in window)?new ResizeObserver(function(es){es.forEach(function(e){if(e.target._bar)e.target._bar();});}):null;
+function rowKey(el,i){var sec=el.closest('.sec'),h=sec&&$('h2',sec);return tab+'|'+(nav.length?nav[nav.length-1].p:'')+'|'+(h?h.textContent.replace(/[\d\s]+$/,''):i);}
+function dragX(tr,fn){   // tr: Bereich zum Anfassen; fn(clientX, Anfang)
+  tr.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation();try{tr.setPointerCapture(e.pointerId);}catch(x){}tr.classList.add('on');fn(e,true);
+    var mv=function(ev){fn(ev,false);},up=function(){tr.classList.remove('on');tr.removeEventListener('pointermove',mv);tr.removeEventListener('pointerup',up);tr.removeEventListener('pointercancel',up);};
+    tr.addEventListener('pointermove',mv);tr.addEventListener('pointerup',up);tr.addEventListener('pointercancel',up);});
+}
+function mouseDrag(el){   // Reihe direkt mit der Maus ziehen
+  el.addEventListener('dragstart',function(e){e.preventDefault();});
+  el.addEventListener('mousedown',function(e){
+    if(e.button!==0||el.scrollWidth<=el.clientWidth+2)return;var x0=e.clientX,s0=el.scrollLeft,moved=false;
+    var mv=function(ev){if(!moved&&Math.abs(ev.clientX-x0)<6)return;moved=true;el.classList.add('grab');el.scrollLeft=s0-(ev.clientX-x0);};
+    var up=function(){removeEventListener('mousemove',mv);removeEventListener('mouseup',up);el.classList.remove('grab');
+      if(moved){var st=function(ev){ev.stopPropagation();ev.preventDefault();};addEventListener('click',st,true);setTimeout(function(){removeEventListener('click',st,true);},0);}};
+    addEventListener('mousemove',mv);addEventListener('mouseup',up);
+  });
+}
+function rowBars(m){
+  if(rowRO)rowRO.disconnect();
+  $$('.chips.scroll',m).forEach(function(el,i){
+    var k='c'+rowKey(el,i);el.scrollLeft=rowPos[k]||0;el.addEventListener('scroll',function(){rowPos[k]=el.scrollLeft;},{passive:true});mouseDrag(el);
+    el.addEventListener('wheel',function(e){if(el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;e.preventDefault();el.scrollLeft+=e.deltaY;},{passive:false});
+  });
+  $$('.rowx',m).forEach(function(el,i){
+    var k=rowKey(el,i),b=document.createElement('div');b.className='rbar';b.hidden=true;
+    b.innerHTML='<button tabindex="-1" aria-label="Zurück blättern">'+ic('back')+'</button><div class="rt"><i></i></div><button tabindex="-1" aria-label="Weiter blättern">'+ic('right')+'</button>';
+    el.after(b);var tr=$('.rt',b),th=$('i',tr),bt=$$('button',b),off=0;
+    el._bar=function(){
+      var max=el.scrollWidth-el.clientWidth;b.hidden=max<8;if(b.hidden)return;
+      var w=tr.clientWidth,tw=Math.max(44,w*el.clientWidth/el.scrollWidth);th.style.width=tw+'px';th.style.transform='translateX('+(w-tw)*Math.min(1,Math.max(0,el.scrollLeft/max))+'px)';
+    };
+    dragX(tr,function(e,first){
+      var r=tr.getBoundingClientRect(),t=th.getBoundingClientRect();
+      if(first)off=e.clientX>=t.left&&e.clientX<=t.right?e.clientX-t.left:t.width/2;
+      var p=(e.clientX-r.left-off)/Math.max(1,r.width-t.width);el.scrollLeft=Math.min(1,Math.max(0,p))*(el.scrollWidth-el.clientWidth);
+    });
+    bt.forEach(function(x,j){x.addEventListener('click',function(){el.scrollBy({left:(j?1:-1)*el.clientWidth*0.85,behavior:'smooth'});});});
+    el.addEventListener('scroll',function(){rowPos[k]=el.scrollLeft;el._bar();},{passive:true});mouseDrag(el);
+    el.scrollLeft=rowPos[k]||0;el._bar();if(rowRO)rowRO.observe(el);
+  });
+  vBar();
+}
+var vbT,vbDrag=false;
+function vBar(){
+  var b=$('#vbar'),m=$('#main'),max=m.scrollHeight-m.clientHeight;
+  if(WIN||max<m.clientHeight*2||matchMedia('(min-width:900px)').matches){b.hidden=true;return;}
+  var r=m.getBoundingClientRect();b.hidden=false;b.style.top=r.top+6+'px';b.style.height=r.height-12+'px';
+  $('i',b).style.transform='translateY('+(r.height-12-52)*Math.min(1,Math.max(0,m.scrollTop/max))+'px)';
+}
+$('#main').addEventListener('scroll',vBar,{passive:true});addEventListener('resize',vBar);
+if('ResizeObserver' in window)new ResizeObserver(vBar).observe($('#main'));
+(function(){var b=$('#vbar'),off=26;
+  dragX(b,function(e,first){var m=$('#main'),r=b.getBoundingClientRect(),t=$('i',b).getBoundingClientRect();if(first)off=e.clientY>=t.top&&e.clientY<=t.bottom?e.clientY-t.top:26;m.scrollTop=Math.min(1,Math.max(0,(e.clientY-r.top-off)/(r.height-52)))*(m.scrollHeight-m.clientHeight);});
+})();
+
 /* ================= Seiten ================= */
 function render(){
   var h='';
@@ -1071,7 +1143,7 @@ function render(){
   }catch(e){h=empty('x','Hoppla','Hier ist etwas schiefgelaufen: '+esc(errText(e)));}
   var m=$('#main');
   m.innerHTML='<div class="view">'+h+'</div>';
-  hydrate(m);markPlaying();
+  hydrate(m);markPlaying();rowBars(m);
   if(tab==='tv')tvAfter();
   if($('#mthlist'))mthAfter();
   if($('#dllist'))dlAfter();
@@ -1093,7 +1165,11 @@ function rHome(){
   else if(last&&l)h+='<div class="sec"><div class="sech"><h2>Zuletzt gesehen</h2></div><div class="list"><button class="li" data-act="lastch">'+chLogo(last)+'<div class="tx"><b>'+esc(last.n)+'</b><small>'+esc(last.g)+'</small></div><span class="end">'+ic('play')+'</span></button></div></div>';
   if(favs.length)h+='<div class="sec"><div class="sech"><h2>Favoriten</h2></div><div class="rowx">'+favs.map(favCard).join('')+'</div></div>';
   var nw=lib.video.slice().sort(function(a,b){return (b.date||0)-(a.date||0);}).filter(function(v){return v.p&&(v.p.ep||V.movies.indexOf(v)>=0);}).slice(0,15);
-  if(nw.length)h+='<div class="sec"><div class="sech"><h2>Neu hinzugefügt</h2><button class="btn sm" data-act="tile" data-t="video" data-k="movies">Alle</button></div><div class="rowx">'+nw.map(vcard).join('')+'</div></div>';
+  // alle Filme und Serien zum Durchschieben
+  var am=V.movies.slice().sort(function(a,b){return set.sort==='az'?vTitle(a).localeCompare(vTitle(b),'de'):(b.date||0)-(a.date||0);}),as=V.shows.slice().sort(function(a,b){return set.sort==='az'?a.name.localeCompare(b.name,'de'):b.date-a.date;});
+  if(am.length)h+='<div class="sec"><div class="sech"><h2>Alle Filme '+am.length+'</h2><button class="btn sm" data-act="tile" data-t="video" data-k="movies">Als Liste</button></div><div class="rowx">'+am.slice(0,2000).map(vcard).join('')+'</div></div>';
+  if(as.length)h+='<div class="sec"><div class="sech"><h2>Alle Serien '+as.length+'</h2><button class="btn sm" data-act="tile" data-t="video" data-k="shows">Als Liste</button></div><div class="rowx">'+as.map(showCard).join('')+'</div></div>';
+  if(nw.length&&V.shows.length&&V.movies.length)h+='<div class="sec"><div class="sech"><h2>Neu hinzugefügt</h2><button class="btn sm" data-act="tile" data-t="video" data-k="movies">Alle</button></div><div class="rowx">'+nw.map(vcard).join('')+'</div></div>';
   var al=M.albums.slice(0,15);
   if(al.length)h+='<div class="sec"><div class="sech"><h2>Alben</h2><button class="btn sm" data-act="tile" data-t="music" data-k="albums">Alle</button></div><div class="rowx">'+al.map(albumCard).join('')+'</div></div>';
   if(!isNative())h+='<p class="hint" style="text-align:center">Vorschau im Browser – deine Medien siehst du in der App.</p>';
