@@ -358,6 +358,9 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function ic(n){return '<svg class="i"><use href="#i-'+n+'"/></svg>';}
 function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var WIN=!!window.FOX_WIN;   // Windows-App: gleiche Oberfläche, anderer Unterbau (Ordner windows/)
+if(WIN)document.documentElement.classList.add('win');
+function pc(handy,win){return WIN?win:handy;}
 function isNative(){try{return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());}catch(e){return false;}}
 function plug(name){
   if(!isNative())return null;
@@ -964,7 +967,7 @@ async function dlTick(){
     dls=dls.filter(function(d){return !m[d.id]||m[d.id].state!=='gone';});
     dls.forEach(function(d){var x=m[d.id];if(!x)return;
       if(x.state==='done'&&d.state!=='done'){fin=true;toast('Fertig geladen: '+d.title);}
-      d.state=x.state;d.got=x.got||0;d.size=x.size>0?x.size:0;d.reason=x.reason||0;d.uri=x.uri||'';});
+      d.state=x.state;d.got=x.got||0;d.size=x.size>0?x.size:0;d.reason=x.reason||0;d.err=x.error||'';d.uri=x.uri||'';});
     saveDls();dlDraw();
     if(fin&&anyPerm())scanAll(true);
   }catch(e){}
@@ -973,8 +976,8 @@ async function dlTick(){
 function dlText(d){
   if(d.state==='done')return [d.sub,mb(d.size||d.got)].filter(Boolean).join(' · ');
   if(d.state==='run')return d.size?Math.floor(d.got/d.size*100)+' % · '+mb(d.got)+' von '+mb(d.size):'Lädt … '+mb(d.got);
-  if(d.state==='fail'){var c=d.reason;return c===1006?'Zu wenig Speicher frei':c===403||c===451?'Der Sender gibt das Video gerade nicht frei':c===404||c===410?'Das Video gibt es beim Sender nicht mehr':'Fehlgeschlagen'+(c?' (Fehler '+c+')':'');}
-  return d.state==='wait'&&!d.wifi?'Wartet auf Internet …':d.wifi?'Wartet auf WLAN …':'Startet gleich …';
+  if(d.state==='fail'){var c=d.reason;return c===1006?'Zu wenig Speicher frei':c===403||c===451?'Der Sender gibt das Video gerade nicht frei':c===404||c===410?'Das Video gibt es beim Sender nicht mehr':c?'Fehlgeschlagen (Fehler '+c+')':d.err||'Fehlgeschlagen';}
+  return d.state==='wait'&&!d.wifi?pc('Wartet auf Internet …','In der Warteschlange …'):d.wifi?'Wartet auf WLAN …':'Startet gleich …';
 }
 function dlRow(d){
   var act=dlActive(d),pr=act&&d.size?d.got/d.size*100:0,r=resume[d.key],rp=d.state==='done'&&r&&r.dur?r.pos/r.dur*100:0,ph=d.state==='run'&&d.size;
@@ -993,15 +996,15 @@ function dlDraw(){
   if(fa){var n=$$('[data-k="'+fa[1]+'"]',el).filter(function(x){return x.dataset.act===fa[0];})[0]||$('[data-k="'+fa[1]+'"]',el)||$('button',el);if(n)n.focus();}
 }
 function rDl(){
-  return '<div class="srow line"><div><b>Nur im WLAN laden</b><br><small>Spart dein Datenvolumen, ein Film hat oft 1 bis 2 GB. Gilt für neue Downloads.</small></div><input type="checkbox" class="sw" id="dlWifi"'+(set.dlWifi?' checked':'')+' aria-label="Nur im WLAN laden"></div>'+
-    '<div class="list" id="dllist"></div><p class="hint">Gespeichert wird unter Movies/Fox Center, Musik unter Music/Fox Center.</p>';
+  return pc('<div class="srow line"><div><b>Nur im WLAN laden</b><br><small>Spart dein Datenvolumen, ein Film hat oft 1 bis 2 GB. Gilt für neue Downloads.</small></div><input type="checkbox" class="sw" id="dlWifi"'+(set.dlWifi?' checked':'')+' aria-label="Nur im WLAN laden"></div>','')+
+    '<div class="list" id="dllist"></div>'+pc('<p class="hint">Gespeichert wird unter Movies/Fox Center, Musik unter Music/Fox Center.</p>','<div class="row"><button class="btn sm" data-act="dlfolder">'+ic('folder')+' Ordner öffnen</button></div>');
 }
 function dlAfter(){var s=$('#dlWifi');if(s)s.addEventListener('change',function(){set.dlWifi=s.checked;saveSet();});dlDraw();dlTick();}
 function dlPlay(d){
   var r=resume[d.key];
   playVideos([{url:d.uri,name:d.name,key:d.key,title:d.title,subtitle:d.sub||'',start:r?r.pos:0,meta:{title:d.title,sub:d.sub||''}}],0,d.kind==='audio'?{live:true}:{});
 }
-function dlDelSheet(d){openSheet('<h3>Download löschen?</h3><div class="srow"><b>'+esc(d.title)+'</b><small>Die Datei wird vom Gerät gelöscht.</small></div><button class="btn pri wide" data-act="dldelok" data-k="'+d.id+'">'+ic('trash')+' Löschen</button><button class="btn wide" data-act="close">Behalten</button>');}
+function dlDelSheet(d){openSheet('<h3>Download löschen?</h3><div class="srow"><b>'+esc(d.title)+'</b><small>'+pc('Die Datei wird vom Gerät gelöscht.','Die Datei kommt in den Papierkorb.')+'</small></div><button class="btn pri wide" data-act="dldelok" data-k="'+d.id+'">'+ic('trash')+' Löschen</button><button class="btn wide" data-act="close">Behalten</button>');}
 async function dlDel(d){try{await C.dlRemove({id:d.id});}catch(e){toast(errText(e));return;}dls=dls.filter(function(x){return x!==d;});saveDls();dlDraw();if(d.state==='done'&&anyPerm())scanAll(true);}
 // Mediathek: Qualität wählen
 function mthDlSheet(i){
@@ -1011,7 +1014,7 @@ function mthDlSheet(i){
   if(q.length===1){closeSheet();mthDl(i,q[0][1]);return;}
   openSheet('<h3>Herunterladen</h3><p class="hint" style="margin:0">'+esc(x.title)+'</p>'+q.map(function(a,j){return '<button class="btn wide'+(j?'':' pri')+'" data-act="mdlgo" data-i="'+i+'" data-u="'+esc(a[1])+'">'+ic('dl')+' '+a[0]+(a[1]===x.url_video&&x.size?' · '+mb(x.size):'')+'</button>';}).join(''));
 }
-function mthDl(i,u){var x=mth.items[i];if(!x)return;var it=mthItem(x);dlStart({key:it.key,url:u,title:x.title,sub:it.subtitle,name:mthFile(x,u),kind:'video',wifi:!!set.dlWifi});}
+function mthDl(i,u){var x=mth.items[i];if(!x)return;var it=mthItem(x);dlStart({key:it.key,url:u,title:x.title,sub:it.subtitle,name:mthFile(x,u),kind:'video',wifi:!WIN&&!!set.dlWifi});}
 
 /* ================= Navigation ================= */
 var tab=load('fc-tab','home'),nav=[],vchip=load('fc-vchip','movies'),mchip=load('fc-mchip','songs'),pchip=load('fc-pchip','*'),viewer=null,pageSongs=[],pageVids=[],pagePics=[],netItems=[];
@@ -1385,11 +1388,14 @@ function doSearch(q){
 /* ================= Einstellungen und App-Update ================= */
 var appVer=null,upd=null,UPL=false;
 async function loadVer(){var Pu=plug('Updater');if(!Pu||appVer)return;try{var i=await Pu.info();appVer={code:Number(i.versionCode),name:String(i.versionName||'')};}catch(e){}}
+var winDirs=[];
 async function settingsSheet(){
+  if(WIN)try{winDirs=(await C.folders()).list||[];}catch(e){}
   await loadVer();if(set.deep)await checkDeep();
   openSheet('<h3>Einstellungen</h3>'+
     '<div class="srow"><b>Aussehen</b><div class="chips">'+chip('theme','dark','Dunkel',set.theme==='dark')+chip('theme','light','Hell',set.theme==='light')+chip('theme','system','Wie Gerät',set.theme==='system')+'</div></div>'+
-    '<div class="srow"><b>Player</b><div class="chips">'+chip('engine','auto','Automatisch',set.engine==='auto')+chip('engine','vlc','Immer VLC',set.engine==='vlc')+chip('engine','exo','Nur Standard',set.engine==='exo')+'</div><small>Automatisch: Fox Center nimmt den schnellen Android-Player und wechselt bei AVI, MPG, WMV, RMVB, DivX, AC3/DTS-Ton & Co. von selbst zur VLC-Engine.</small></div>'+
+    pc('','<div class="srow"><b>Ordner</b><small>Hier sucht Fox Center nach Filmen, Serien, Musik und Bildern.</small>'+winDirs.map(function(d,i){return '<div class="row" style="flex-wrap:nowrap;justify-content:space-between"><span style="min-width:0;overflow-wrap:anywhere">'+esc(d)+'</span><button class="ib sm2" data-act="dirdel" data-i="'+i+'" aria-label="Ordner entfernen">'+ic('trash')+'</button></div>';}).join('')+'<button class="btn sm" data-act="diradd">'+ic('plus')+' Ordner hinzufügen</button></div>')+
+    pc('<div class="srow"><b>Player</b><div class="chips">'+chip('engine','auto','Automatisch',set.engine==='auto')+chip('engine','vlc','Immer VLC',set.engine==='vlc')+chip('engine','exo','Nur Standard',set.engine==='exo')+'</div><small>Automatisch: Fox Center nimmt den schnellen Android-Player und wechselt bei AVI, MPG, WMV, RMVB, DivX, AC3/DTS-Ton & Co. von selbst zur VLC-Engine.</small></div>','')+
     '<div class="srow"><b>In „Filme“ anzeigen</b><div class="chips">'+[0,20,40,60].map(function(n){return chip('minmov',n,n?'ab '+n+' Min.':'Alle Videos',set.minMovie===n);}).join('')+'</div><small>„Alle Videos“ zeigt jedes Video als Film. Mit einer Mindestlänge blendest du kurze Handy-Clips aus – die findest du dann unter Videos › Ordner.</small></div>'+
     '<div class="srow"><b>Poster und Inhalt (TMDb)</b><small>Mit einem kostenlosen Schlüssel von themoviedb.org zeigt Fox Center Bilder, Bewertung und Inhalt zu deinen Filmen und Serien.</small><input type="text" id="tmk" placeholder="API-Schlüssel einfügen" value="'+esc(set.tmdb)+'" autocomplete="off" autocapitalize="off"><button class="btn sm" data-act="tmsave">Speichern</button></div>'+
     '<div class="srow line"><div><b>Ganzes Handy durchsuchen</b><br><small>'+(set.deep?(deepOk?'Aktiv'+(deepInfo?' · zuletzt '+deepInfo.added+' zusätzliche Dateien gefunden':''):'Zugriff auf alle Dateien fehlt noch – tippe auf den Schalter'):'Auch Ordner wie Download, WhatsApp, Telegram und die SD-Karte')+'</small></div><input type="checkbox" class="sw" id="deepSw"'+(set.deep&&deepOk?' checked':'')+' aria-label="Ganzes Handy durchsuchen"></div>'+
@@ -1398,8 +1404,8 @@ async function settingsSheet(){
     '<button class="srow" style="border:0;text-align:left" data-act="clrres"><b>„Weiterschauen“ leeren</b><small>Entfernt alle angefangenen Videos von der Startseite</small></button>'+
     (isNative()?'<button class="srow" style="border:0;text-align:left" data-act="upd"><b>App-Update</b><small>'+(appVer?'Version '+appVer.code+' · ':'')+'Tippen zum Prüfen'+(upd?' · Neu: '+upd.ver:'')+'</small></button>'+
     '<div class="srow line"><div><b>Updates automatisch suchen</b><br><small>Die Installation bestätigst du selbst</small></div><input type="checkbox" class="sw" id="autoUpd"'+(set.autoUpd?' checked':'')+' aria-label="Updates automatisch suchen"></div>':'')+
-    '<div class="srow"><b>Fernbedienung</b><small>Auf Android TV und Fire TV steuerst du alles mit den Pfeiltasten, OK und Zurück. Im Player: links/rechts spulen, bei Live-TV hoch/runter Sender wechseln.</small></div>'+
-    '<div class="srow"><b>Zeitlupe und Tempo</b><small>Im Player oben rechts auf „Tempo“ tippen: von 0,1-facher Zeitlupe bis doppelt so schnell. Geht bei allen Videos, nur nicht bei Live-TV.</small></div>'+
+    pc('<div class="srow"><b>Fernbedienung</b><small>Auf Android TV und Fire TV steuerst du alles mit den Pfeiltasten, OK und Zurück. Im Player: links/rechts spulen, bei Live-TV hoch/runter Sender wechseln.</small></div>','<div class="srow"><b>Tasten im Player</b><small>Leertaste: Pause · ← →: spulen · ↑ ↓: Lautstärke, bei Live-TV Sender wechseln · + und −: Tempo und Zeitlupe · Punkt und Komma: Bild für Bild (in der Pause) · F: Vollbild · M: Ton aus · U: Untertitel · N und P: nächstes und vorheriges Video · Esc: zurück</small></div>')+
+    '<div class="srow"><b>Zeitlupe und Tempo</b><small>Im Player '+pc('oben rechts auf „Tempo“ tippen','unten rechts auf „Tempo“ klicken')+': von 0,1-facher Zeitlupe bis doppelt so schnell. Geht bei allen Videos, nur nicht bei Live-TV.</small></div>'+
     '<div class="srow"><b>Mediatheken</b><small>Die Suche läuft über MediathekViewWeb, die Videos kommen direkt von den Sendern.</small></div>'+
     '<div class="srow"><b>Nur eigene Inhalte</b><small>Fox Center spielt ab, was dir gehört oder frei verfügbar ist. Es bringt selbst keine Filme mit.</small></div>'+
     '<p class="hint" style="text-align:center">Fox Center · Design by <b style="color:var(--accent)">Mr.Fox</b></p>');
@@ -1415,10 +1421,10 @@ async function checkUpdate(manual){
     var r=await fetchT('https://api.github.com/repos/'+REPO+'/releases/latest',{headers:{'Accept':'application/vnd.github+json'}},12000);
     if(!r.ok)throw new Error('GitHub '+r.status);
     var j=await r.json(),m=String(j.tag_name||'').match(/(\d+)\s*$/),ver=m?parseInt(m[1],10):0;
-    var asset=(j.assets||[]).filter(function(a){return /\.apk$/i.test(a.name);})[0];
-    if(!asset)throw new Error('keine APK im Release');
+    var asset=(j.assets||[]).filter(function(a){return (WIN?/\.exe$/i:/\.apk$/i).test(a.name);})[0];
+    if(!asset)throw new Error(pc('keine APK im Release','die Windows-Version wird gerade noch gebaut, versuch es in ein paar Minuten nochmal'));
     if(appVer&&ver>appVer.code){
-      upd={ver:ver,url:asset.browser_download_url,size:asset.size,done:false,notes:String(j.body||'').split(/\r?\n/).map(function(l){return l.replace(/^[\s*•-]+/,'').trim();}).filter(function(l){return l&&!/^(co-authored-by|claude-session)/i.test(l)&&!/^https?:/.test(l);})};
+      upd={ver:ver,url:asset.browser_download_url,size:asset.size,digest:asset.digest||'',done:false,notes:String(j.body||'').split(/\r?\n/).map(function(l){return l.replace(/^[\s*•-]+/,'').trim();}).filter(function(l){return l&&!/^(co-authored-by|claude-session)/i.test(l)&&!/^https?:/.test(l);})};
       updateSheet();
     }else if(manual)toast('Du hast die neueste Version ('+(appVer?appVer.code:'?')+').');
   }catch(e){if(manual)toast('Update-Prüfung fehlgeschlagen: '+errText(e).slice(0,100));}
@@ -1440,7 +1446,7 @@ async function doUpdate(){
   try{
     if(!upd.done){
       openSheet('<h3>Update wird geladen</h3><div class="srow"><b id="updP">Lade … 0 %</b><div class="prog"><i id="updB" style="width:0"></i></div></div>');
-      await Pu.download({url:upd.url});upd.done=true;
+      await Pu.download({url:upd.url,digest:upd.digest||''});upd.done=true;
     }
     closeSheet();await Pu.install();
   }catch(e){var m=errText(e);closeSheet();
@@ -1560,16 +1566,19 @@ document.addEventListener('click',async function(e){
     case 'mdlgo':closeSheet();mthDl(i,u);break;
     case 'dlopen':closeSheet();vchip='dl';save('fc-vchip',vchip);go('video');break;
     case 'dlnone':break;
+    case 'dlfolder':C.dlFolder().catch(function(x){toast(errText(x));});break;
+    case 'diradd':try{var nd=await C.addFolder();if(!nd.canceled){await settingsSheet();scanAll(false);}}catch(x){toast(errText(x));}break;
+    case 'dirdel':await C.delFolder({path:winDirs[i]}).catch(function(){});await settingsSheet();scanAll(true);break;
     case 'dlplay':case 'dlre':case 'dlnow':case 'dldel':case 'dldelok':{var dd=dls.filter(function(x){return x.id===k;})[0];if(!dd)break;
       if(a==='dlplay')dlPlay(dd);
-      else if(a==='dlre')dlStart(Object.assign({},dd,{wifi:!!set.dlWifi}));
+      else if(a==='dlre')dlStart(Object.assign({},dd,{wifi:!WIN&&!!set.dlWifi}));
       else if(a==='dlnow'){try{await C.dlRemove({id:dd.id});}catch(x){}dls=dls.filter(function(x){return x!==dd;});dlStart(Object.assign({},dd,{wifi:false}));}
       else if(a==='dldel'&&dd.state==='done')dlDelSheet(dd);
       else{if(a==='dldelok')closeSheet();dlDel(dd);}
       break;}
     case 'netdl':{var pd=nav[nav.length-1],nx=netItems[i];if(!nx||!pd)break;var sd=sources.filter(function(x){return x.id===pd.sid;})[0];
       var nn=EXT[nx.kind].test(nx.name)?nx.name:nx.name+extOf(nx.url,nx.kind);
-      dlStart({key:nx.url,url:nx.url,title:cleanName(nx.name),sub:sd.name,name:nn,kind:nx.kind,headers:srcAuth(sd),wifi:!!set.dlWifi});break;}
+      dlStart({key:nx.url,url:nx.url,title:cleanName(nx.name),sub:sd.name,name:nn,kind:nx.kind,headers:srcAuth(sd),wifi:!WIN&&!!set.dlWifi});break;}
     case 'mtopic':closeSheet();mthOpenTopic(k);break;
     case 'mfav':toggleFav({k:'mth:'+mth.topic,type:'mth',title:mth.topic,sub:'Mediatheken'});render();break;
     case 'favalbum':{var al=M.albums.filter(function(x){return x.k===k;})[0];if(al)toggleFav({k:'album:'+k,type:'album',title:al.name,sub:al.artist,th:al.art});render();break;}

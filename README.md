@@ -1,6 +1,6 @@
 # Fox Center
 
-Mediacenter im Kodi-Stil für Android, Android TV und Fire TV. Design by Mr.Fox.
+Mediacenter im Kodi-Stil für Android, Android TV, Fire TV und Windows. Design by Mr.Fox.
 
 - **Videos:** Filme und Serien vom Gerät (Serien werden am Namen erkannt, z. B. `Serie S01E02.mkv`), Weiterschauen, Gesehen-Haken, Favoriten
 - **Netzwerk:** Mediaserver im WLAN (DLNA: FRITZ!Box, NAS, Plex, Jellyfin, Emby), WebDAV (z. B. Nextcloud) und HTTP-Ordner
@@ -16,3 +16,7 @@ Mediacenter im Kodi-Stil für Android, Android TV und Fire TV. Design by Mr.Fox.
 Die APK baut GitHub Actions bei jedem Push, sie liegt dann unter *Releases*. Updates gibt es in der App über Einstellungen › App-Update.
 
 Fox Center bringt keine Filme oder Sender mit – es spielt ab, was dir gehört oder frei verfügbar ist.
+
+## Windows
+
+Die Windows-App liegt im Ordner `windows/` (Electron, gleiche Oberfläche). Formate, die Windows nicht direkt abspielt (AVI, MPG, WMV, HEVC, AC3/DTS), wandelt sie beim Abspielen mit ffmpeg um. Der Installer `FoxCenter-Setup.exe` liegt unter *Releases*.
