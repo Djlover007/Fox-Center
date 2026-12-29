@@ -679,6 +679,119 @@ public class CenterPlugin extends Plugin {
         }).start();
     }
 
+    // ---------------- Downloads (System-Downloader: laeuft im Hintergrund weiter, mit Benachrichtigung) ----------------
+    private android.app.DownloadManager dm() {
+        return (android.app.DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+    }
+
+    @PluginMethod
+    public void dlStart(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT < 29 && !hasPerm(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4713);
+                call.reject("Bitte den Speicherzugriff erlauben und dann nochmal auf Herunterladen tippen.");
+                return;
+            }
+            String url = call.getString("url", "");
+            boolean audio = "audio".equals(call.getString("kind", "video"));
+            String dir = audio ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_MOVIES;
+            String name = call.getString("name", "Video.mp4").replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+            int k = name.lastIndexOf('.');
+            String base = k > 0 ? name.substring(0, k) : name;
+            String ext = k > 0 ? name.substring(k) : "";
+            if (base.length() > 110) {
+                base = base.substring(0, 110).trim();
+            }
+            while (base.startsWith(".")) {
+                base = base.substring(1);
+            }
+            if (base.isEmpty()) {
+                base = "Fox Center";
+            }
+            File folder = new File(Environment.getExternalStoragePublicDirectory(dir), "Fox Center");
+            String file = base + ext;
+            for (int i = 2; i < 100 && new File(folder, file).exists(); i++) {
+                file = base + " (" + i + ")" + ext;
+            }
+            android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
+            r.setTitle(call.getString("title", base));
+            r.setDescription("Fox Center");
+            r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(dir, "Fox Center/" + file);
+            r.setAllowedOverMetered(!Boolean.TRUE.equals(call.getBoolean("wifi", false)));
+            r.addRequestHeader("User-Agent", "Mozilla/5.0 (Linux; Android) FoxCenter/1.0");
+            JSObject hdr = call.getObject("headers", new JSObject());
+            Iterator<String> it = hdr.keys();
+            while (it.hasNext()) {
+                String h = it.next();
+                r.addRequestHeader(h, hdr.getString(h));
+            }
+            JSObject o = new JSObject();
+            o.put("id", String.valueOf(dm().enqueue(r)));
+            o.put("file", file);
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("Download startet nicht: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void dlList(final PluginCall call) {
+        final JSArray ids = call.getArray("ids", new JSArray());
+        new Thread(() -> {
+            try {
+                JSArray out = new JSArray();
+                for (int i = 0; i < ids.length(); i++) {
+                    long id = Long.parseLong(ids.getString(i));
+                    JSObject o = new JSObject();
+                    o.put("id", String.valueOf(id));
+                    o.put("state", "gone");
+                    Cursor c = dm().query(new android.app.DownloadManager.Query().setFilterById(id));
+                    if (c != null) {
+                        if (c.moveToFirst()) {
+                            int st = (int) coll(c, android.app.DownloadManager.COLUMN_STATUS);
+                            o.put("got", coll(c, android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                            o.put("size", coll(c, android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                            o.put("reason", coll(c, android.app.DownloadManager.COLUMN_REASON));
+                            if (st == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                                // Wurde die Datei inzwischen woanders geloescht?
+                                try {
+                                    dm().openDownloadedFile(id).close();
+                                    o.put("state", "done");
+                                    o.put("uri", "content://downloads/my_downloads/" + id);
+                                } catch (Exception gone) {
+                                    o.put("state", "gone");
+                                }
+                            } else {
+                                o.put("state", st == android.app.DownloadManager.STATUS_FAILED ? "fail"
+                                        : st == android.app.DownloadManager.STATUS_RUNNING ? "run"
+                                        : st == android.app.DownloadManager.STATUS_PAUSED ? "wait" : "pend");
+                            }
+                        }
+                        c.close();
+                    }
+                    out.put(o);
+                }
+                JSObject r = new JSObject();
+                r.put("items", out);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Downloads: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    // Bricht ab bzw. loescht den Download samt Datei
+    @PluginMethod
+    public void dlRemove(PluginCall call) {
+        try {
+            dm().remove(Long.parseLong(call.getString("id", "0")));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Löschen ging nicht: " + e.getMessage());
+        }
+    }
+
     // Mit anderer App oeffnen (z. B. VLC)
     @PluginMethod
     public void openWith(PluginCall call) {

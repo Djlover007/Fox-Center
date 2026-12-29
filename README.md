@@ -5,6 +5,7 @@ Mediacenter im Kodi-Stil für Android, Android TV und Fire TV. Design by Mr.Fox.
 - **Videos:** Filme und Serien vom Gerät (Serien werden am Namen erkannt, z. B. `Serie S01E02.mkv`), Weiterschauen, Gesehen-Haken, Favoriten
 - **Netzwerk:** Mediaserver im WLAN (DLNA: FRITZ!Box, NAS, Plex, Jellyfin, Emby), WebDAV (z. B. Nextcloud) und HTTP-Ordner
 - **Mediatheken:** ARD, ZDF, arte, 3sat, KiKA und die Dritten mit Suche, Rubriken und Live (Suche über MediathekViewWeb)
+- **Downloads:** Videos aus den Mediatheken und eigenen Netzwerk-Quellen offline speichern, wahlweise nur im WLAN
 - **Tempo:** Zeitlupe ab 0,1× bis 2× in beiden Playern
 - **Musik:** Titel, Alben, Künstler, Ordner, Zufall, Wiederholen
 - **Live-TV:** eigene M3U-Senderlisten mit Gruppen, Suche und Lieblingssendern

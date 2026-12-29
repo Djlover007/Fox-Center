@@ -315,6 +315,7 @@ body.kb .card:focus,body.kb .tile:focus,body.kb .pic:focus{transform:scale(1.04)
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
     <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></symbol>
+    <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m6 8 11-5"/><circle cx="15" cy="14" r="2.5"/><path d="M6 12h4M6 16h4"/></symbol>
   </defs>
@@ -374,7 +375,7 @@ function fsrc(u){if(!u)return '';if(/^(content|file):/.test(u)||u.charAt(0)==='/
 var tT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('on');},ms||3800);}
 var C=plug('Center');
 
-var set=Object.assign({theme:'dark',tmdb:'',minMovie:0,autoUpd:true,sort:'new',deep:false,engine:'auto'},load('fc-set',{}));
+var set=Object.assign({theme:'dark',tmdb:'',minMovie:0,autoUpd:true,sort:'new',deep:false,engine:'auto',dlWifi:true},load('fc-set',{}));
 if(!set.mv2){set.minMovie=0;set.mv2=1;save('fc-set',set);} // neu: standardmaessig alle Videos zeigen
 var repos=load('fc-repos',[]);       // {id,url,name,kind,t,tv:[ids],src:[ids]}
 var deepOk=false,deepInfo=load('fc-deepinfo',null);
@@ -603,7 +604,9 @@ function playResume(k){
   var r=resume[k];if(!r)return;
   var v=V.byUri[k];if(v)return playLocal(v,false);
   var p=r.play;if(!p)return;
-  playVideos([{url:p.url,key:k,title:p.title,subtitle:p.subtitle,sub:p.sub,type:p.type,start:r.pos,meta:{title:r.title,sub:r.sub,th:r.th,img:r.img}}],0,{headers:p.headers||{}});
+  // geladene Datei nehmen; wurde sie gelöscht, wieder streamen
+  var d=dlFor(k),pu=d&&d.state==='done'&&d.uri?d.uri:/^content:\/\/downloads\//.test(p.url)&&/^http/.test(k)?k:p.url;
+  playVideos([{url:pu,key:k,title:p.title,subtitle:p.subtitle,sub:p.sub,type:p.type,start:r.pos,meta:{title:r.title,sub:r.sub,th:r.th,img:r.img}}],0,{headers:p.headers||{}});
 }
 
 /* ================= Musik-Player ================= */
@@ -915,16 +918,100 @@ function mthOpenTopic(t){mth.back={cat:mth.cat,ch:mth.ch,q:mth.q};mth.topic=t;mt
 function mthLeaveTopic(){if(!mth.topic)return;var b=mth.back||{};mth.topic='';mth.cat=b.cat||'new';mth.ch=b.ch||'';mth.q=b.q||'';mth.items=[];mth.err='';mth.busy=false;mth.run++;}
 function mthItem(x,start){
   var u=x.url_video_hd||x.url_video,r=resume[u],m=mthCh(x.channel),s=[m?m[1]:x.channel,x.topic!==x.title?x.topic:''].filter(Boolean).join(' · ');
+  var d=dlFor(u);if(d&&d.state==='done'&&d.uri)return {url:d.uri,name:d.name,key:u,title:x.title,subtitle:s,start:start==null?(r?r.pos:0):start,meta:{title:x.title,sub:s}};
   return {url:u,key:u,title:x.title,subtitle:s,type:/\.m3u8/.test(u)?'hls':'',start:start==null?(r?r.pos:0):start,meta:{title:x.title,sub:s}};
 }
 function mthSheet(i){
-  var x=mth.items[i];if(!x)return;var u=x.url_video_hd||x.url_video,r=resume[u],m=mthCh(x.channel);
+  var x=mth.items[i];if(!x)return;var u=x.url_video_hd||x.url_video,r=resume[u],m=mthCh(x.channel),d=dlFor(u);
   openSheet('<h3>'+esc(x.title)+'</h3><div class="meta"><span style="background:'+(m?m[2]:'#555')+';color:#fff">'+esc(m?m[1]:x.channel)+'</span><span>'+mthDate(x.timestamp)+'</span>'+(x.duration?'<span>'+hms(x.duration)+'</span>':'')+(x.url_video_hd?'<span>HD</span>':'')+'</div>'+
     (x.description?'<p class="plot" style="-webkit-line-clamp:9">'+esc(x.description)+'</p>':'')+
     (r?'<button class="btn pri wide" data-act="mplay" data-i="'+i+'">'+ic('play')+' Fortsetzen bei '+hms(r.pos/1000)+'</button><button class="btn wide" data-act="mstart" data-i="'+i+'">Von vorn</button>':'<button class="btn pri wide" data-act="mplay" data-i="'+i+'">'+ic('play')+' Abspielen</button>')+
+    (d&&d.state!=='fail'?'<button class="btn wide" data-act="dlopen">'+ic(d.state==='done'?'check':'dl')+(d.state==='done'?' Heruntergeladen':' Wird geladen – anzeigen')+'</button>':'<button class="btn wide" data-act="mdl" data-i="'+i+'">'+ic('dl')+' Herunterladen</button>')+
     (x.topic&&!mth.topic?'<button class="btn wide" data-act="mtopic" data-k="'+esc(x.topic)+'">'+ic('series')+' Alles aus „'+esc(x.topic)+'“</button>':'')+
     '<p class="hint">Manche Filme zeigen die Sender aus Jugendschutzgründen erst abends oder nur in Deutschland.</p>');
 }
+
+/* ================= Downloads ================= */
+var dls=load('fc-dls',[]),dlT=null;   // {id,key,url,title,sub,name,kind,headers,wifi,state,got,size,reason,uri}
+function saveDls(){save('fc-dls',dls);}
+function dlFor(key){return dls.filter(function(d){return d.key===key;})[0]||null;}
+function dlActive(d){return d.state==='run'||d.state==='wait'||d.state==='pend';}
+function extOf(u,kind){var m=String(u||'').split(/[?#]/)[0].match(/\.([a-z0-9]{2,4})$/i);return m&&(EXT.video.test(m[0])||EXT.audio.test(m[0]))?m[0].toLowerCase():kind==='audio'?'.mp3':'.mp4';}
+function mthFile(x,u){
+  // „Folge (S01/E02)“ so benennen, dass Fox Center die Folge später als Serie erkennt
+  var t=String(x.title||'Video'),m=t.match(/\(?S(\d{1,2})\s*\/\s*E(\d{1,3})\)?/i),tp=String(x.topic||'');
+  if(m&&tp)t=tp+' S'+pad(+m[1])+'E'+pad(+m[2])+' '+t.replace(m[0],' ');
+  else if(tp&&t.toLowerCase().indexOf(tp.toLowerCase())<0)t=tp+' - '+t;
+  return t.replace(/\s+/g,' ').trim().slice(0,110)+extOf(u);
+}
+async function dlStart(o){
+  if(!C){toast('Das geht nur in der App.');return;}
+  var old=dlFor(o.key);
+  if(old&&old.state!=='fail'){toast(old.state==='done'?'Ist schon heruntergeladen.':'Wird schon geladen.');return;}
+  try{
+    var r=await C.dlStart({url:o.url,name:o.name,title:o.title,kind:o.kind||'video',headers:o.headers||{},wifi:o.wifi});
+    if(old){dls=dls.filter(function(d){return d!==old;});C.dlRemove({id:old.id}).catch(function(){});}
+    dls.unshift(Object.assign({},o,{id:r.id,name:r.file||o.name,state:'pend',got:0,size:0,t:Date.now()}));saveDls();
+    toast(o.wifi?'Download läuft, sobald du im WLAN bist. Du findest ihn unter Videos › Downloads.':'Download gestartet. Du findest ihn unter Videos › Downloads.',4500);
+    dlTick();dlDraw();
+  }catch(e){toast(errText(e),6000);}
+}
+async function dlTick(){
+  clearTimeout(dlT);if(!C||!dls.length)return;
+  try{
+    var r=await C.dlList({ids:dls.map(function(d){return d.id;})}),m={},fin=false;
+    (r.items||[]).forEach(function(x){m[x.id]=x;});
+    dls=dls.filter(function(d){return !m[d.id]||m[d.id].state!=='gone';});
+    dls.forEach(function(d){var x=m[d.id];if(!x)return;
+      if(x.state==='done'&&d.state!=='done'){fin=true;toast('Fertig geladen: '+d.title);}
+      d.state=x.state;d.got=x.got||0;d.size=x.size>0?x.size:0;d.reason=x.reason||0;d.uri=x.uri||'';});
+    saveDls();dlDraw();
+    if(fin&&anyPerm())scanAll(true);
+  }catch(e){}
+  if(dls.some(dlActive)&&!document.hidden)dlT=setTimeout(dlTick,1500);
+}
+function dlText(d){
+  if(d.state==='done')return [d.sub,mb(d.size||d.got)].filter(Boolean).join(' · ');
+  if(d.state==='run')return d.size?Math.floor(d.got/d.size*100)+' % · '+mb(d.got)+' von '+mb(d.size):'Lädt … '+mb(d.got);
+  if(d.state==='fail'){var c=d.reason;return c===1006?'Zu wenig Speicher frei':c===403||c===451?'Der Sender gibt das Video gerade nicht frei':c===404||c===410?'Das Video gibt es beim Sender nicht mehr':'Fehlgeschlagen'+(c?' (Fehler '+c+')':'');}
+  return d.state==='wait'&&!d.wifi?'Wartet auf Internet …':d.wifi?'Wartet auf WLAN …':'Startet gleich …';
+}
+function dlRow(d){
+  var act=dlActive(d),pr=act&&d.size?d.got/d.size*100:0,r=resume[d.key],rp=d.state==='done'&&r&&r.dur?r.pos/r.dur*100:0,ph=d.state==='run'&&d.size;
+  return '<div class="li" style="padding-right:4px"><div class="lt">'+ic(d.kind==='audio'?'music':'film')+(d.state==='done'&&d.uri?'<img alt="" data-th="'+esc(d.uri)+'">':'')+'</div>'+
+    '<button class="tx" data-act="'+(d.state==='done'?'dlplay':d.state==='fail'?'dlre':'dlnone')+'" data-k="'+d.id+'" style="border:0;background:none;text-align:left;padding:0;color:inherit"><b>'+esc(d.title)+'</b><small'+(d.state==='fail'?' style="color:var(--accent)"':'')+'>'+esc(dlText(d))+'</small>'+(ph||rp>1?'<div class="bar"><i style="width:'+(ph?pr:rp)+'%"></i></div>':'')+'</button>'+
+    (d.state==='fail'?'<button class="ib sm2" data-act="dlre" data-k="'+d.id+'" aria-label="Nochmal versuchen">'+ic('refresh')+'</button>':'')+
+    (act&&d.wifi&&d.state!=='run'?'<button class="btn sm" data-act="dlnow" data-k="'+d.id+'">Jetzt laden</button>':'')+
+    '<button class="ib sm2" data-act="dldel" data-k="'+d.id+'" aria-label="'+(act?'Abbrechen':'Löschen')+'">'+ic(act?'x':'trash')+'</button></div>';
+}
+function dlDraw(){
+  var el=$('#dllist');if(!el)return;
+  var h=dls.length?dls.map(dlRow).join(''):empty('dl','Noch keine Downloads','Tippe in den Mediatheken auf ein Video und dann auf „Herunterladen“. Bei Netzwerk-Quellen gibt es neben jeder Datei einen Pfeil.','<button class="btn pri" data-act="mopen">'+ic('tv')+' Zu den Mediatheken</button>');
+  if(el._h===h)return;
+  var f=document.activeElement,fa=f&&el.contains(f)?[f.dataset.act,f.dataset.k]:null;
+  el._h=h;el.innerHTML=h;hydrate(el);
+  if(fa){var n=$$('[data-k="'+fa[1]+'"]',el).filter(function(x){return x.dataset.act===fa[0];})[0]||$('[data-k="'+fa[1]+'"]',el)||$('button',el);if(n)n.focus();}
+}
+function rDl(){
+  return '<div class="srow line"><div><b>Nur im WLAN laden</b><br><small>Spart dein Datenvolumen, ein Film hat oft 1 bis 2 GB. Gilt für neue Downloads.</small></div><input type="checkbox" class="sw" id="dlWifi"'+(set.dlWifi?' checked':'')+' aria-label="Nur im WLAN laden"></div>'+
+    '<div class="list" id="dllist"></div><p class="hint">Gespeichert wird unter Movies/Fox Center, Musik unter Music/Fox Center.</p>';
+}
+function dlAfter(){var s=$('#dlWifi');if(s)s.addEventListener('change',function(){set.dlWifi=s.checked;saveSet();});dlDraw();dlTick();}
+function dlPlay(d){
+  var r=resume[d.key];
+  playVideos([{url:d.uri,name:d.name,key:d.key,title:d.title,subtitle:d.sub||'',start:r?r.pos:0,meta:{title:d.title,sub:d.sub||''}}],0,d.kind==='audio'?{live:true}:{});
+}
+function dlDelSheet(d){openSheet('<h3>Download löschen?</h3><div class="srow"><b>'+esc(d.title)+'</b><small>Die Datei wird vom Gerät gelöscht.</small></div><button class="btn pri wide" data-act="dldelok" data-k="'+d.id+'">'+ic('trash')+' Löschen</button><button class="btn wide" data-act="close">Behalten</button>');}
+async function dlDel(d){try{await C.dlRemove({id:d.id});}catch(e){toast(errText(e));return;}dls=dls.filter(function(x){return x!==d;});saveDls();dlDraw();if(d.state==='done'&&anyPerm())scanAll(true);}
+// Mediathek: Qualität wählen
+function mthDlSheet(i){
+  var x=mth.items[i];if(!x)return;
+  var q=[['HD (beste Qualität)',x.url_video_hd],['Normal',x.url_video],['Klein (spart Speicher)',x.url_video_low]].filter(function(a,j,all){return a[1]&&!/\.m3u8/i.test(a[1])&&all.findIndex(function(b){return b[1]===a[1];})===j;});
+  if(!q.length){toast('Dieses Video bietet der Sender nur zum Streamen an.');return;}
+  if(q.length===1){closeSheet();mthDl(i,q[0][1]);return;}
+  openSheet('<h3>Herunterladen</h3><p class="hint" style="margin:0">'+esc(x.title)+'</p>'+q.map(function(a,j){return '<button class="btn wide'+(j?'':' pri')+'" data-act="mdlgo" data-i="'+i+'" data-u="'+esc(a[1])+'">'+ic('dl')+' '+a[0]+(a[1]===x.url_video&&x.size?' · '+mb(x.size):'')+'</button>';}).join(''));
+}
+function mthDl(i,u){var x=mth.items[i];if(!x)return;var it=mthItem(x);dlStart({key:it.key,url:u,title:x.title,sub:it.subtitle,name:mthFile(x,u),kind:'video',wifi:!!set.dlWifi});}
 
 /* ================= Navigation ================= */
 var tab=load('fc-tab','home'),nav=[],vchip=load('fc-vchip','movies'),mchip=load('fc-mchip','songs'),pchip=load('fc-pchip','*'),viewer=null,pageSongs=[],pageVids=[],pagePics=[],netItems=[];
@@ -984,6 +1071,7 @@ function render(){
   hydrate(m);markPlaying();
   if(tab==='tv')tvAfter();
   if($('#mthlist'))mthAfter();
+  if($('#dllist'))dlAfter();
   if(pg&&pg.p==='net'&&!pg.items&&!pg.err&&!pg.busy)netOpen(pg);
 }
 function rHome(){
@@ -1014,8 +1102,9 @@ function favCard(f){
   return '<button class="card'+(sq?' sqc':'')+'" data-act="fav" data-k="'+esc(f.k)+'"><div class="th">'+ic(f.type==='show'?'series':f.type==='album'?'disc':f.type==='src'?'net':f.type==='mth'?'tv':'film')+th+(set.tmdb&&f.tm?'<img alt="" data-tm="'+esc(f.tm)+'">':'')+'</div><div class="cap"><b>'+esc(f.title)+'</b><small>'+esc(f.sub||'')+'</small></div></button>';
 }
 function rVideo(){
-  var h=permNote()+scanLine()+'<div class="chips scroll">'+chip('vchip','mth','Mediatheken',vchip==='mth')+chip('vchip','movies','Filme '+V.movies.length,vchip==='movies')+chip('vchip','shows','Serien '+V.shows.length,vchip==='shows')+chip('vchip','folders','Ordner',vchip==='folders')+chip('vchip','net','Netzwerk',vchip==='net')+'</div>';
+  var h=permNote()+scanLine()+'<div class="chips scroll">'+chip('vchip','mth','Mediatheken',vchip==='mth')+chip('vchip','dl','Downloads'+(dls.length?' '+dls.length:''),vchip==='dl')+chip('vchip','movies','Filme '+V.movies.length,vchip==='movies')+chip('vchip','shows','Serien '+V.shows.length,vchip==='shows')+chip('vchip','folders','Ordner',vchip==='folders')+chip('vchip','net','Netzwerk',vchip==='net')+'</div>';
   if(vchip==='mth')return h+rMth();
+  if(vchip==='dl')return h+rDl();
   if(vchip==='movies'){
     var list=V.movies.slice();
     if(set.sort==='az')list.sort(function(a,b){return vTitle(a).localeCompare(vTitle(b),'de');});else list.sort(function(a,b){return (b.date||0)-(a.date||0);});
@@ -1072,7 +1161,8 @@ function rNet(pg){
   return h+'<div class="list">'+netItems.filter(function(x){return x.dir||x.kind!=='sub';}).map(function(x){
     var i=netItems.indexOf(x),icn=x.dir?'folder':x.kind==='video'?'film':x.kind==='audio'?'music':x.kind==='image'?'img':'file';
     var r=resume[x.url],pr=r&&r.dur?r.pos/r.dur*100:0;
-    return '<button class="li" data-act="netitem" data-i="'+i+'"'+(x.kind==='audio'?' data-tu="'+esc(x.url)+'"':'')+'><div class="lt">'+ic(icn)+(x.img?'<img alt="" data-src="'+esc(x.img)+'">':'')+'</div><div class="tx"><b>'+esc(x.name)+'</b><small>'+esc(x.dir?(x.count?x.count+' Einträge':'Ordner'):[x.artist,x.dur?x.dur.replace(/\.\d+$/,'').replace(/^0:/,''):'',mb(x.size)].filter(Boolean).join(' · '))+'</small>'+(pr>1?'<div class="bar"><i style="width:'+pr+'%"></i></div>':'')+'</div><span class="end">'+(watched[x.url]?'<span class="ok2">'+ic('check')+'</span>':'')+(x.dir?ic('right'):'')+'</span></button>';
+    var row='<button class="li" data-act="netitem" data-i="'+i+'"'+(x.kind==='audio'?' data-tu="'+esc(x.url)+'"':'')+'><div class="lt">'+ic(icn)+(x.img?'<img alt="" data-src="'+esc(x.img)+'">':'')+'</div><div class="tx"><b>'+esc(x.name)+'</b><small>'+esc(x.dir?(x.count?x.count+' Einträge':'Ordner'):[x.artist,x.dur?x.dur.replace(/\.\d+$/,'').replace(/^0:/,''):'',mb(x.size)].filter(Boolean).join(' · '))+'</small>'+(pr>1?'<div class="bar"><i style="width:'+pr+'%"></i></div>':'')+'</div><span class="end">'+(watched[x.url]?'<span class="ok2">'+ic('check')+'</span>':'')+(x.dir?ic('right'):'')+'</span></button>';
+    return !x.dir&&(x.kind==='video'||x.kind==='audio')?'<div style="display:flex;align-items:center;gap:4px"><div style="flex:1;min-width:0;display:grid">'+row+'</div><button class="ib sm2" data-act="netdl" data-i="'+i+'" aria-label="Herunterladen">'+ic('dl')+'</button></div>':row;
   }).join('')+'</div>';
 }
 async function netOpen(pg){
@@ -1466,6 +1556,20 @@ document.addEventListener('click',async function(e){
     case 'mplay':closeSheet();if(mth.items[i])playVideos([mthItem(mth.items[i])],0);break;
     case 'mstart':closeSheet();if(mth.items[i])playVideos([mthItem(mth.items[i],0)],0);break;
     case 'mlive':playVideos(MTH_LIVE.map(function(c){return {url:c[1],title:c[0],subtitle:'Live',type:'hls'};}),i,{live:true});break;
+    case 'mdl':mthDlSheet(i);break;
+    case 'mdlgo':closeSheet();mthDl(i,u);break;
+    case 'dlopen':closeSheet();vchip='dl';save('fc-vchip',vchip);go('video');break;
+    case 'dlnone':break;
+    case 'dlplay':case 'dlre':case 'dlnow':case 'dldel':case 'dldelok':{var dd=dls.filter(function(x){return x.id===k;})[0];if(!dd)break;
+      if(a==='dlplay')dlPlay(dd);
+      else if(a==='dlre')dlStart(Object.assign({},dd,{wifi:!!set.dlWifi}));
+      else if(a==='dlnow'){try{await C.dlRemove({id:dd.id});}catch(x){}dls=dls.filter(function(x){return x!==dd;});dlStart(Object.assign({},dd,{wifi:false}));}
+      else if(a==='dldel'&&dd.state==='done')dlDelSheet(dd);
+      else{if(a==='dldelok')closeSheet();dlDel(dd);}
+      break;}
+    case 'netdl':{var pd=nav[nav.length-1],nx=netItems[i];if(!nx||!pd)break;var sd=sources.filter(function(x){return x.id===pd.sid;})[0];
+      var nn=EXT[nx.kind].test(nx.name)?nx.name:nx.name+extOf(nx.url,nx.kind);
+      dlStart({key:nx.url,url:nx.url,title:cleanName(nx.name),sub:sd.name,name:nn,kind:nx.kind,headers:srcAuth(sd),wifi:!!set.dlWifi});break;}
     case 'mtopic':closeSheet();mthOpenTopic(k);break;
     case 'mfav':toggleFav({k:'mth:'+mth.topic,type:'mth',title:mth.topic,sub:'Mediatheken'});render();break;
     case 'favalbum':{var al=M.albums.filter(function(x){return x.k===k;})[0];if(al)toggleFav({k:'album:'+k,type:'album',title:al.name,sub:al.artist,th:al.art});render();break;}
@@ -1606,9 +1710,10 @@ setNav();
   render();
   setTimeout(function(){$('#splash').classList.add('hide');},700);
   if(C&&(anyPerm()||(set.deep&&deepOk)))scanAll(true);
+  dlTick();
   var l=curTvList();if(l&&!tvCh[l.id])iget('tv-'+l.id).then(function(c){if(Array.isArray(c)){tvCh[l.id]=c;if(tab==='home')render();}});
 })();
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&C){var had=anyPerm();checkPerm().then(function(){if(!had&&anyPerm())scanAll(true);});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)dlTick();if(!document.hidden&&C){var had=anyPerm();checkPerm().then(function(){if(!had&&anyPerm())scanAll(true);});
   if(deepWait){checkDeep().then(function(ok){if(ok){deepWait=false;set.deep=true;saveSet();toast('Danke! Fox Center durchsucht jetzt dein ganzes Handy …',5000);scanAll(false);}});}}});
 if(isNative()&&set.autoUpd){
   var lastU=0;try{lastU=Number(localStorage.getItem('fc-upd-t')||0);}catch(e){}
